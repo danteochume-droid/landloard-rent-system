@@ -230,8 +230,7 @@ app.post('/api/units/:id/tenant', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
-// 9. Pay House Rent (By Unit ID so multiple plots can have H1, H2, etc.)
+// 9. Pay House Rent (Live Safaricom Daraja STK Push OR Instant Demo/Manual)
 app.post('/api/pay', async (req, res) => {
   try {
     const { unitId, phone, amount, method } = req.body;
@@ -248,6 +247,41 @@ app.post('/api/pay', async (req, res) => {
     if (cleanPhone.startsWith('0')) cleanPhone = '254' + cleanPhone.slice(1);
     if (cleanPhone.startsWith('+')) cleanPhone = cleanPhone.slice(1);
 
+    if (process.env.DARAJA_CONSUMER_KEY && process.env.DARAJA_CONSUMER_SECRET && method !== 'Manual') {
+      const token = await getDarajaToken();
+      const timestamp = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+      const shortcode = process.env.DARAJA_SHORTCODE;
+      const password = Buffer.from(`${shortcode}${process.env.DARAJA_PASSKEY}${timestamp}`).toString('base64');
+
+      const stkRes = await axios.post(
+        `${DARAJA_BASE}/mpesa/stkpush/v1/processrequest`,
+        {
+          BusinessShortCode: shortcode,
+          Password: password,
+          Timestamp: timestamp,
+          TransactionType: 'CustomerPayBillOnline',
+          Amount: payAmount,
+          PartyA: cleanPhone,
+          PartyB: shortcode,
+          PhoneNumber: cleanPhone,
+          CallBackURL: process.env.DARAJA_CALLBACK_URL,
+          AccountReference: `House-${unit.room_no}`,
+          TransactionDesc: `Rent payment for ${unit.room_no}`
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      await pool.query(
+        'INSERT INTO pending_stk (checkout_request_id, room_no, tenant_name, phone, amount) VALUES (?, ?, ?, ?, ?)',
+        [stkRes.data.CheckoutRequestID, `${unit.landlord_id}:${unit.room_no}`, unit.tenant_name, cleanPhone, payAmount]
+      );
+
+      return res.json({
+        stkSent: true,
+        message: 'M-Pesa prompt sent to phone! Enter your M-Pesa PIN to complete payment.'
+      });
+    }
+
     const receiptCode = 'HP' + Math.random().toString(36).substring(2, 9).toUpperCase();
     const today = new Date().toISOString().split('T')[0];
 
@@ -259,6 +293,7 @@ app.post('/api/pay', async (req, res) => {
 
     const newBalance = Math.max(0, Number(unit.monthly_rent) - (Number(unit.amount_paid) + payAmount));
     res.json({
+      stkSent: false,
       message: 'House payment recorded successfully!',
       payment: {
         receipt: receiptCode,
@@ -269,6 +304,35 @@ app.post('/api/pay', async (req, res) => {
         date: today
       }
     });
+  } catch (err) {
+    res.status(500).json({ error: err.response?.data?.errorMessage || err.message });
+  }
+});
+
+// Safaricom Daraja Webhook Callback
+app.post('/api/mpesa/callback', async (req, res) => {
+  try {
+    const callback = req.body?.Body?.stkCallback;
+    if (callback && callback.ResultCode === 0) {
+      const checkoutId = callback.CheckoutRequestID;
+      const items = callback.CallbackMetadata?.Item || [];
+      const mpesaReceipt = items.find(i => i.Name === 'MpesaReceiptNumber')?.Value || 'MPESA-OK';
+
+      const [pending] = await pool.query('SELECT * FROM pending_stk WHERE checkout_request_id = ?', [checkoutId]);
+      if (pending[0]) {
+        const p = pending[0];
+        const [landlordId, roomNo] = p.room_no.includes(':') ? p.room_no.split(':') : [1, p.room_no];
+        const today = new Date().toISOString().split('T')[0];
+
+        await pool.query('UPDATE units SET amount_paid = amount_paid + ? WHERE landlord_id = ? AND room_no = ?', [p.amount, landlordId, roomNo]);
+        await pool.query(
+          'INSERT INTO payments (landlord_id, receipt_no, room_no, tenant_name, phone, amount, payment_method, paid_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          [landlordId, mpesaReceipt, roomNo, p.tenant_name, p.phone, p.amount, 'M-Pesa STK', today]
+        );
+        await pool.query('DELETE FROM pending_stk WHERE checkout_request_id = ?', [checkoutId]);
+      }
+    }
+    res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

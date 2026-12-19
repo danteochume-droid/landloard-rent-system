@@ -145,8 +145,12 @@ async function submitTenantPayment() {
   });
   const data = await res.json();
   if (!res.ok) return alert(data.error);
-
-  alert(`Payment Confirmed!\nReceipt: ${data.payment.receipt}\nRemaining Balance: KES ${data.payment.balance.toLocaleString()}`);
+if (data.stkSent) {
+    alert(data.message);
+  } else {
+    alert(`Payment Confirmed!\nReceipt: ${data.payment.receipt}\nRemaining Balance: KES ${data.payment.balance.toLocaleString()}`);
+    printReceipt(data.payment.receipt, data.payment.roomNo, data.payment.tenantName, data.payment.amount, data.payment.date);
+  }
   printReceipt(data.payment.receipt, data.payment.roomNo, data.payment.tenantName, data.payment.amount, data.payment.date);
   loadHousesForPlot();
   if (currentLandlord) loadDashboard();
