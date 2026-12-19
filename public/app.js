@@ -6,6 +6,7 @@ let plotHouses = [];
 function switchMode(mode) {
   document.getElementById('tenantPortal').style.display = mode === 'tenant' ? 'flex' : 'none';
   document.getElementById('landlordPortal').style.display = mode === 'landlord' ? 'flex' : 'none';
+  if (mode === 'tenant') loadPublicPlots();
 }
 
 function openLandlordAuth() {
