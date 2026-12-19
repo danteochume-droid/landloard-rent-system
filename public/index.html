@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>House Payment & Landlord Portal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-badge">🏠</span>
+      <div>
+        <h1>House Payment System</h1>
+        <small>Instant M-Pesa Rent & Multi-Landlord Portal</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button onclick="switchMode('tenant')" class="btn-mpesa">📲 Pay House Rent</button>
+      <button onclick="openLandlordAuth()" class="btn-outline" id="navAdminBtn">🏢 Landlord Sign Up / Login</button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: TENANT HOUSE PAYMENT PORTAL -->
+  <section id="tenantPortal" class="container" style="max-width: 520px;">
+    <div class="card mpesa-card">
+      <h3>📲 Make a House Payment</h3>
+      <p style="color:#64748b; font-size:14px; margin-bottom:14px;">Select your apartment/plot and house number to check your balance and pay via M-Pesa.</p>
+
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <label><strong>1. Select Plot / Apartment Name</strong></label>
+        <select id="tenantPlotSelect" onchange="loadHousesForPlot()" style="padding:12px; border:1px solid #cbd5e1; border-radius:8px;"></select>
+
+        <label><strong>2. Select House Number</strong></label>
+        <select id="tenantHouseSelect" onchange="updateTenantHouseInfo()" style="padding:12px; border:1px solid #cbd5e1; border-radius:8px;"></select>
+
+        <div id="houseSummaryBox" style="background:#f8fafc; padding:14px; border-radius:8px; border:1px solid #e2e8f0; font-size:14px;">
+          Select a plot and house above.
+        </div>
+
+        <label><strong>3. M-Pesa Phone Number</strong></label>
+        <input type="text" id="tenantPayPhone" placeholder="e.g. 0712345678 or 254712345678" style="padding:12px; border:1px solid #cbd5e1; border-radius:8px;">
+
+        <label><strong>4. Amount to Pay (KES)</strong></label>
+        <input type="number" id="tenantPayAmount" placeholder="Enter amount in KES" style="padding:12px; border:1px solid #cbd5e1; border-radius:8px;">
+
+        <button onclick="submitTenantPayment()" id="tenantPayBtn" class="btn-mpesa" style="padding:14px; font-size:15px;">Pay House Rent Now</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: LANDLORD ADMIN DASHBOARD -->
+  <main id="landlordPortal" class="container" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#fff; padding:14px 20px; border-radius:12px;">
+      <div>
+        <h3 id="landlordPlotHeading" style="margin:0; color:#0f172a;">Plot Name</h3>
+        <small id="landlordOwnerSub" style="color:#64748b;">Managed by Landlord</small>
+      </div>
+      <button onclick="sharePlotWhatsApp()" class="btn-mpesa">📲 Share Plot Link on WhatsApp</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a id="btnExportBalances" href="#" class="btn-outline">📥 Export Balances</a>
+        <a id="btnExportReceipts" href="#" class="btn-outline">🧾 Export Receipts</a>
+        <button onclick="resetMonth()" class="btn-warn">🔄 New Month</button>
+        <button onclick="logoutLandlord()" class="btn-sm">Log Out</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span>Expected Monthly Rent</span>
+        <h2 id="kpiExpected">KES 0</h2>
+      </div>
+      <div class="kpi-card green">
+        <span>Total Collected</span>
+        <h2 id="kpiCollected">KES 0</h2>
+      </div>
+      <div class="kpi-card red">
+        <span>Pending Arrears</span>
+        <h2 id="kpiArrears">KES 0</h2>
+      </div>
+      <div class="kpi-card">
+        <span>Occupied Houses</span>
+        <h2 id="kpiOccupancy">0 / 0 Houses</h2>
+      </div>
+    </section>
+
+    <section class="forms-grid">
+      <div class="card">
+        <h3>➕ Add House to Your Plot</h3>
+        <div class="form-row">
+          <input type="text" id="newRoomNo" placeholder="House No (e.g. H1)">
+          <select id="newRoomType">
+            <option value="Single Room">Single Room</option>
+            <option value="Bedsitter">Bedsitter</option>
+            <option value="1 Bedroom">1 Bedroom</option>
+            <option value="2 Bedroom">2 Bedroom</option>
+            <option value="3 Bedroom">3 Bedroom</option>
+          </select>
+          <input type="number" id="newRoomRent" placeholder="Monthly Rent (KES)">
+          <button onclick="addUnit()" class="btn-primary">Add House</button>
+        </div>
+      </div>
+
+      <div class="card mpesa-card">
+        <h3>📲 Record Cash / Manual Payment</h3>
+        <div class="form-row">
+          <select id="payRoomSelect"></select>
+          <input type="text" id="payPhone" placeholder="Phone (07...)">
+          <input type="number" id="payAmount" placeholder="Amount (KES)">
+          <button onclick="recordPayment()" class="btn-mpesa">Record Payment</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="table-header">
+        <h3>🏠 Your Houses, Tenants & Balances</h3>
+        <input type="text" id="searchUnit" placeholder="Search house or tenant..." onkeyup="renderUnits()">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>House No</th>
+              <th>Type</th>
+              <th>Tenant</th>
+              <th>Phone</th>
+              <th>Monthly Rent</th>
+              <th>Paid</th>
+              <th>Balance</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="unitsTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="table-header">
+        <h3>🧾 Payment Receipts for Your Plot</h3>
+        <input type="text" id="searchReceipt" placeholder="Search receipt, house, or tenant..." onkeyup="renderPayments()">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Receipt No</th>
+              <th>Date</th>
+              <th>House No</th>
+              <th>Tenant</th>
+              <th>Phone</th>
+              <th>Method</th>
+              <th>Amount</th>
+              <th>Print</th>
+            </tr>
+          </thead>
+          <tbody id="paymentsTable"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- LANDLORD SIGN UP / LOGIN MODAL -->
+  <div id="landlordAuthModal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <h3 id="authModalTitle">🏢 Landlord Sign In</h3>
+      <input type="text" id="regFullName" placeholder="Landlord Full Name" style="display:none;">
+      <input type="text" id="regPlotName" placeholder="Plot / Apartment Name (e.g. Tuuti Heights)" style="display:none;">
+      <input type="email" id="authEmail" placeholder="Email Address">
+      <input type="password" id="authPassword" placeholder="Password">
+
+      <div class="modal-btns">
+        <button onclick="submitLandlordAuth()" id="authSubmitBtn" class="btn-primary">Sign In</button>
+        <button onclick="document.getElementById('landlordAuthModal').style.display='none'" class="btn-outline">Cancel</button>
+      </div>
+      <hr style="margin:8px 0; border:none; border-top:1px solid #e2e8f0;">
+      <button onclick="toggleLandlordAuthMode()" id="toggleAuthBtn" class="btn-mpesa" style="width:100%;">
+        New Landlord? Register Your Plot Here
+      </button>
+    </div>
+  </div>
+
+  <!-- ASSIGN TENANT MODAL -->
+  <div id="tenantModal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <h3 id="modalTitle">Assign Tenant to House</h3>
+      <input type="hidden" id="editUnitId">
+      <label>Tenant Full Name (Leave blank to mark Vacant)</label>
+      <input type="text" id="editTenantName" placeholder="e.g. John Kamau">
+      <label>M-Pesa Phone Number</label>
+      <input type="text" id="editTenantPhone" placeholder="e.g. 0712345678">
+      <div class="modal-btns">
+        <button onclick="saveTenant()" class="btn-primary">Save Tenant</button>
+        <button onclick="closeModal()" class="btn-outline">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
